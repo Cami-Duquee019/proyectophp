@@ -25,7 +25,7 @@ class Cita extends Model
 
     protected $fillable = [
         'user_id', 'cliente', 'telefono', 'correo', 'servicio',
-        'inicio', 'fin', 'estado', 'notas',
+        'inicio', 'fin', 'estado', 'notas', 'confirmation_sent_at', 'reminder_sent_at',
     ];
 
     protected function casts(): array
@@ -33,6 +33,8 @@ class Cita extends Model
         return [
             'inicio' => 'datetime',
             'fin' => 'datetime',
+            'confirmation_sent_at' => 'datetime',
+            'reminder_sent_at' => 'datetime',
         ];
     }
 

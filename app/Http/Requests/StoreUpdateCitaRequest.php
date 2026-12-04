@@ -20,7 +20,7 @@ class StoreUpdateCitaRequest extends FormRequest
         $rules = [
             'cliente' => ['required', 'string', 'max:120'],
             'telefono' => ['required', 'string', 'max:30'],
-            'correo' => ['nullable', 'email', 'max:255'],
+            'correo' => ['required', 'email', 'max:255'],
             'servicio' => ['required', Rule::in(array_keys(Cita::SERVICIOS))],
             'fecha' => ['required', 'date', 'after_or_equal:today'],
             'hora' => ['required', 'date_format:H:i'],

@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreUpdateCitaRequest;
+use App\Mail\CitaConfirmadaMail;
 use App\Models\Cita;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\View\View;
 
 class CitaController extends Controller
@@ -73,6 +76,11 @@ class CitaController extends Controller
         }
         $cita->update($data);
 
+        if ($cita->estado === 'confirmada' && $cita->correo && !$cita->confirmation_sent_at) {
+            Mail::to($cita->correo)->send(new CitaConfirmadaMail($cita));
+            $cita->forceFill(['confirmation_sent_at' => now()])->save();
+        }
+
         return redirect()->route('citas.show', $cita)->with('status', 'La cita se actualizó correctamente.');
     }
 
@@ -123,8 +131,41 @@ class CitaController extends Controller
         $hoy = (clone $citas)->whereDate('inicio', today())->where('estado', '!=', 'cancelada')->count();
         $proximas = (clone $citas)->where('inicio', '>=', now())->where('estado', '!=', 'cancelada')->orderBy('inicio')->take(5)->get();
         $completadas = (clone $citas)->where('estado', 'completada')->count();
+        $inicioSemana = null;
+        $finSemana = null;
+        $resumenSemanal = collect();
 
-        return view('dashboard', compact('hoy', 'proximas', 'completadas'));
+        if ($request->user()->role === User::ROLE_ADMIN) {
+            $inicioSemana = now()->startOfWeek(Carbon::MONDAY);
+            $finSemana = $inicioSemana->copy()->endOfWeek(Carbon::SUNDAY);
+            $resumenSemanal = collect(Cita::SERVICIOS)->map(fn (array $servicio): array => [
+                'nombre' => $servicio['nombre'],
+                'pendiente' => 0,
+                'confirmada' => 0,
+                'completada' => 0,
+                'total' => 0,
+            ]);
+
+            (clone $citas)
+                ->whereBetween('inicio', [$inicioSemana, $finSemana])
+                ->whereIn('estado', ['pendiente', 'confirmada', 'completada'])
+                ->selectRaw('servicio, estado, COUNT(*) AS total')
+                ->groupBy('servicio', 'estado')
+                ->get()
+                ->each(function (object $registro) use ($resumenSemanal): void {
+                    if (!$resumenSemanal->has($registro->servicio)) {
+                        return;
+                    }
+
+                    $resumen = $resumenSemanal->get($registro->servicio);
+                    $cantidad = (int) $registro->total;
+                    $resumen[$registro->estado] = $cantidad;
+                    $resumen['total'] += $cantidad;
+                    $resumenSemanal->put($registro->servicio, $resumen);
+                });
+        }
+
+        return view('dashboard', compact('hoy', 'proximas', 'completadas', 'inicioSemana', 'finSemana', 'resumenSemanal'));
     }
 
     private function validatedData(StoreUpdateCitaRequest $request): array
